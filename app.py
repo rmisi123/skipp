@@ -1,12 +1,13 @@
 import os
+import sqlite3
 from flask import Flask, request, redirect, url_for, render_template_string
 
-app = Flask(__name__)
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
-# Egyszerű memóriában tárolt üzenetek (újraindításkor törlődik; később cserélhető adatbázisra)
-uzenetek = [
-    {"nev": "Rendszer", "szoveg": "Működik az első Python backend az Azure-on!"}
-]
+if DATABASE_URL:
+    import psycopg
+
+app = Flask(__name__)
 
 HTML_SABLON = """
 <!doctype html>
@@ -47,16 +48,70 @@ HTML_SABLON = """
 </html>
 """
 
+def init_db():
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS uzenetek (
+                        id SERIAL PRIMARY KEY,
+                        nev TEXT NOT NULL,
+                        szoveg TEXT NOT NULL
+                    )
+                """)
+            conn.commit()
+    else:
+        with sqlite3.connect("helyi.db") as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS uzenetek (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nev TEXT NOT NULL,
+                    szoveg TEXT NOT NULL
+                )
+            """)
+            conn.commit()
+
+def get_uzenetek():
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT nev, szoveg FROM uzenetek ORDER BY id DESC")
+                rows = cur.fetchall()
+        return [{"nev": r[0], "szoveg": r[1]} for r in rows]
+    else:
+        with sqlite3.connect("helyi.db") as conn:
+            rows = conn.execute("SELECT nev, szoveg FROM uzenetek ORDER BY id DESC").fetchall()
+        return [{"nev": r[0], "szoveg": r[1]} for r in rows]
+
+def add_uzenet(nev, szoveg):
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO uzenetek (nev, szoveg) VALUES (%s, %s)",
+                    (nev, szoveg)
+                )
+            conn.commit()
+    else:
+        with sqlite3.connect("helyi.db") as conn:
+            conn.execute(
+                "INSERT INTO uzenetek (nev, szoveg) VALUES (?, ?)",
+                (nev, szoveg)
+            )
+            conn.commit()
+
+init_db()
+
 @app.get("/")
 def fooldal():
-    return render_template_string(HTML_SABLON, uzenetek=uzenetek)
+    return render_template_string(HTML_SABLON, uzenetek=get_uzenetek())
 
 @app.post("/kuld")
 def kuld():
     nev = request.form.get("nev", "").strip()
     szoveg = request.form.get("szoveg", "").strip()
     if nev and szoveg:
-        uzenetek.insert(0, {"nev": nev, "szoveg": szoveg})
+        add_uzenet(nev, szoveg)
     return redirect(url_for("fooldal"))
 
 if __name__ == "__main__":
