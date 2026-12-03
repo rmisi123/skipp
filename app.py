@@ -1,7 +1,7 @@
 import os
 import re
 import sqlite3
-from flask import Flask, request, redirect, url_for, make_cookie, render_template_string
+from flask import Flask, request, redirect, url_for, make_response, render_template_string
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -402,7 +402,7 @@ def belepes():
             neptun=None,
             hiba="Adj meg egy érvényes, 6 karakteres (betű és szám) Neptun-kódot!"
         )
-    resp = make_cookie_resp = make_response(redirect(url_for("fooldal")))
+    resp = make_response(redirect(url_for("fooldal")))
     resp.set_cookie("neptun_kod", kod, max_age=60 * 60 * 24 * 180, samesite="Lax")
     return resp
 
